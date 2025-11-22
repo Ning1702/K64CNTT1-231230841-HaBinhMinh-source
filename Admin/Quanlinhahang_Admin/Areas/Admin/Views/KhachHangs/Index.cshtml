@@ -1,0 +1,248 @@
+﻿@model IEnumerable<Quanlinhahang_Admin.Models.KhachHang>
+
+@{
+    ViewData["Title"] = "Quản lý khách hàng";
+
+    string searchType = ViewBag.SearchType ?? "all";
+    string searchPhone = ViewBag.SearchPhone ?? "";
+    string searchRank = ViewBag.SearchRank ?? "";
+}
+
+<!-- SweetAlert2 -->
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/sweetalert2@11/dist/sweetalert2.min.css" />
+<script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
+
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css" />
+
+<!-- NÚT X ĐỎ -->
+<a href="/Admin/Home/Index" class="exit-square">✕</a>
+
+<div class="container mt-4">
+
+    <h2 class="text-center fw-bold mb-4">Quản lý khách hàng</h2>
+
+    <!-- ============================ -->
+    <!--      CARD BỘ LỌC TÌM KIẾM    -->
+    <!-- ============================ -->
+    <div class="filter-card shadow-sm p-4 mb-4">
+        <form method="get" asp-action="Index">
+
+            <!-- Combobox chọn kiểu tìm kiếm -->
+            <div class="mb-3">
+                <label class="fw-semibold">Chọn kiểu tìm kiếm</label>
+                <select id="searchType" name="searchType" class="form-select">
+                    <option value="all" selected="@(searchType == "all" ? "selected" : null)">Tất cả khách hàng</option>
+                    <option value="phone" selected="@(searchType == "phone" ? "selected" : null)">Tìm theo số điện thoại</option>
+                    <option value="rank" selected="@(searchType == "rank" ? "selected" : null)">Tìm theo hạng thành viên</option>
+                </select>
+            </div>
+
+            <!-- Tìm theo số điện thoại -->
+            <div id="phoneBox" class="mb-3" style="display:none;">
+                <label class="fw-semibold">Nhập số điện thoại</label>
+                <input type="text" class="form-control" name="searchPhone"
+                       value="@searchPhone" placeholder="Nhập số điện thoại khách hàng...">
+            </div>
+
+            <!-- Tìm theo hạng thành viên -->
+            <div id="rankBox" class="mb-3" style="display:none;">
+                <label class="fw-semibold">Chọn hạng thành viên</label>
+                <select class="form-select" name="searchRank">
+                    <option value="">-- Chọn hạng --</option>
+                    <option value="Vàng" selected="@(searchRank == "Vàng" ? "selected" : null)">Vàng</option>
+                    <option value="Bạch kim" selected="@(searchRank == "Bạch kim" ? "selected" : null)">Bạch kim</option>
+                    <option value="Kim cương" selected="@(searchRank == "Kim cương" ? "selected" : null)">Kim cương</option>
+                </select>
+            </div>
+
+            <!-- Nút tìm kiếm (CANH GIỮA) -->
+            <div class="d-flex justify-content-center mt-3">
+                <button class="btn btn-primary px-5 fw-semibold">Tìm kiếm</button>
+            </div>
+
+        </form>
+    </div>
+
+    <!-- ============================ -->
+    <!--          BẢNG DỮ LIỆU        -->
+    <!-- ============================ -->
+    <table class="table table-bordered table-striped text-center align-middle shadow-sm">
+        <thead class="table-light">
+            <tr>
+                <th>ID</th>
+                <th>Họ tên</th>
+                <th>Email</th>
+                <th>SĐT</th>
+                <th>Địa chỉ</th>
+                <th>Hạng thành viên</th>
+                <th>Thao tác</th>
+            </tr>
+        </thead>
+        <tbody>
+            @if (!Model.Any())
+            {
+                <tr>
+                    <td colspan="7" class="text-muted py-3">
+                        Không có khách hàng nào phù hợp.
+                    </td>
+                </tr>
+            }
+            else
+            {
+                foreach (var kh in Model)
+                {
+                    <tr id="row-@kh.KhachHangID">
+                        <td>@kh.KhachHangID</td>
+                        <td>@kh.HoTen</td>
+                        <td>@kh.Email</td>
+                        <td>@kh.SoDienThoai</td>
+                        <td>@kh.DiaChi</td>
+                        <td>@(kh.HangThanhVien?.TenHang ?? "Chưa có")</td>
+
+                        <td>
+                            <button type="button" class="btn btn-danger btn-sm fw-semibold"
+                                    onclick="confirmDelete(@kh.KhachHangID)">
+                                <i class="fa-solid fa-trash"></i> Xóa
+                            </button>
+                        </td>
+                    </tr>
+                }
+            }
+        </tbody>
+    </table>
+
+    <!-- ============================ -->
+    <!--        THỐNG KÊ TỔNG SỐ       -->
+    <!-- ============================ -->
+    <div class="stat-card shadow-sm p-3 mt-4 text-center">
+        <h5 class="fw-bold mb-1">Tổng số khách hàng</h5>
+        <div id="totalCount" class="fs-3 fw-bold text-primary">@Model.Count()</div>
+    </div>
+
+</div>
+
+<!-- SweetAlert thông báo -->
+@if (TempData["msg"] != null)
+{
+    <script>
+        Swal.fire({
+            icon: 'info',
+            title: '@TempData["msg"]',
+            timer: 1800,
+            showConfirmButton: false
+        });
+    </script>
+}
+
+<!-- Hiển thị input theo loại tìm kiếm -->
+<script>
+    function updateFilterUI() {
+        const type = document.getElementById("searchType").value;
+        document.getElementById("phoneBox").style.display = (type === "phone") ? "block" : "none";
+        document.getElementById("rankBox").style.display = (type === "rank") ? "block" : "none";
+    }
+
+    document.getElementById("searchType").addEventListener("change", updateFilterUI);
+    updateFilterUI();
+</script>
+
+<!-- XÓA KHÁCH HÀNG (ĐÃ FIX GIẢM TỔNG SỐ) -->
+<script>
+    function confirmDelete(id) {
+        Swal.fire({
+            title: 'Xóa khách hàng?',
+            text: 'Bạn có chắc muốn xóa khách hàng này?',
+            icon: 'warning',
+            showCancelButton: true,
+            confirmButtonColor: '#d33',
+            cancelButtonColor: '#3085d6',
+            confirmButtonText: 'Xóa',
+            cancelButtonText: 'Hủy'
+        }).then((result) => {
+            if (result.isConfirmed) {
+
+                fetch('/Admin/KhachHangs/DeleteConfirmed/' + id, {
+                    method: 'POST'
+                })
+                .then(res => {
+                    if (res.ok) {
+
+                        // Xóa hàng trên bảng
+                        document.getElementById('row-' + id)?.remove();
+
+                        // Giảm tổng số khách hàng REAL-TIME
+                        let totalEl = document.getElementById('totalCount');
+                        if (totalEl) {
+                            let current = parseInt(totalEl.innerHTML);
+                            totalEl.innerHTML = current - 1;
+                        }
+
+                        Swal.fire({
+                            icon: 'success',
+                            title: 'Đã xóa thành công!',
+                            timer: 1500,
+                            showConfirmButton: false
+                        });
+                    }
+                });
+            }
+        });
+    }
+</script>
+
+<!-- CSS Cao cấp -->
+<style>
+    body {
+        background: #f5f7fb;
+    }
+
+    .container {
+        background: #fff;
+        padding: 40px;
+        border-radius: 16px;
+        box-shadow: 0 6px 25px rgba(0, 0, 0, 0.08);
+        max-width: 1200px;
+    }
+
+    .filter-card {
+        background: #ffffff;
+        border-radius: 16px;
+        border: 1px solid #e1e1e1;
+    }
+
+    /* Nút X đỏ */
+    .exit-square {
+        position: fixed;
+        top: 20px;
+        right: 25px;
+        width: 42px;
+        height: 42px;
+        background: #dc3545;
+        color: white !important;
+        border-radius: 10px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 24px;
+        font-weight: bold;
+        text-decoration: none;
+        box-shadow: 0 4px 8px rgba(0,0,0,0.25);
+        z-index: 9999;
+        transition: 0.15s;
+    }
+
+        .exit-square:hover {
+            background: #b02a37;
+            transform: scale(1.05);
+        }
+
+    /* Card thống kê */
+    .stat-card {
+        background: #ffffff;
+        border-radius: 14px;
+        border: 1px solid #e1e1e1;
+        max-width: 300px;
+        margin-left: auto;
+        margin-right: auto;
+    }
+</style>

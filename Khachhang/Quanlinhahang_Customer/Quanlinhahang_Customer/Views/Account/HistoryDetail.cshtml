@@ -1,0 +1,235 @@
+﻿@model Quanlinhahang_Customer.Models.DatBan
+@using Quanlinhahang_Customer.Models;
+@using System.Collections.Generic;
+@using System.Linq;
+
+@{
+    ViewData["Title"] = $"Chi tiết Đơn hàng #{Model.DatBanId}";
+    var hoaDon = Model.HoaDons.FirstOrDefault();
+
+    bool canEdit = (Model.TrangThai == "Chờ xác nhận" && (hoaDon == null || hoaDon.TrangThaiId == 1));
+
+    var danhSachBan = ViewBag.DanhSachBan as List<BanPhong> ?? new List<BanPhong>();
+    var danhSachMonAn = ViewBag.DanhSachMonAn as List<MonAn> ?? new List<MonAn>();
+
+    var danhSachDanhMuc = danhSachMonAn
+        .Where(m => m.DanhMuc != null)
+        .GroupBy(m => m.DanhMucId)
+        .Select(g => g.First().DanhMuc)
+        .OrderBy(d => d.DanhMucId)
+        .ToList();
+
+    var itemsList = (hoaDon?.ChiTietHoaDons ?? new List<ChiTietHoaDon>());
+
+    var itemsToShow = itemsList.Select(ct => new
+    {
+        ct.MonAnId,
+        TenMon = ct.MonAn?.TenMon,
+        ct.SoLuong,
+        ct.DonGia,
+        ThanhTien = ct.ThanhTien
+    });
+}
+
+@section Styles {
+    <link rel="stylesheet" href="~/css/account-info.css" asp-append-version="true" />
+    <link rel="stylesheet" href="~/css/history.css" asp-append-version="true" />
+    <link rel="stylesheet" href="~/css/history-detail.css" asp-append-version="true" />
+    <link rel="stylesheet" href="~/css/datban-map.css" asp-append-version="true" />
+}
+
+<div class="register-container">
+    <div id="historyDetailPage">
+
+        <h2 class="history-title">Chi tiết Đơn hàng: #@Model.DatBanId</h2>
+
+        <form id="updateBookingForm">
+            <div class="history-content">
+                <div id="infoError" class="error-message" style="display:none;"></div>
+                <div id="infoSuccess" class="success-message" style="display:none;"></div>
+
+                <fieldset id="infoFieldset" disabled>
+                    <div class="detail-grid">
+                        <div class="detail-box">
+                            <h3>Thông tin Đặt bàn</h3>
+                            <div class="form-group">
+                                <label>Trạng thái</label>
+                                <input type="text" class="form-input" value="@(hoaDon?.TrangThai?.TenTrangThai ?? Model.TrangThai)" readonly />
+                            </div>
+                            <div class="form-group">
+                                <label>Ngày đến</label>
+                                <input type="date" id="bookingDate" class="form-input" value="@Model.NgayDen.ToString("yyyy-MM-dd")" required />
+                            </div>
+                            <div class="form-group">
+                                <label>Khung giờ</label>
+                                <select id="timeSlot" class="form-select" required>
+                                    <option value="Trua" selected="@(Model.KhungGio.TenKhungGio == "Trưa")">Trưa (11:00 - 13:30)</option>
+                                    <option value="Toi" selected="@(Model.KhungGio.TenKhungGio == "Tối")">Tối (18:00 - 21:30)</option>
+                                </select>
+                            </div>
+                            <div class="form-group">
+                                <label>Số người</label>
+                                <input type="number" id="guestCount" class="form-input" value="@Model.SoNguoi" min="1" required />
+                            </div>
+                            <div class="form-group">
+                                <label>Bàn/Phòng</label>
+                                <div class="selected-table-display" id="selectedTableDisplay">@(Model.BanPhong?.TenBanPhong ?? "Chưa chọn bàn")</div>
+                                <button type="button" class="btn-select-table" id="openTableMapBtn">Thay đổi bàn</button>
+                                <input type="hidden" id="selectedBanPhongId" value="@Model.BanPhongId" />
+                            </div>
+                        </div>
+
+                        <div class="detail-box">
+                            <h3>Thông tin Khách hàng</h3>
+                            <p><strong>Họ và tên:</strong> <span>@(Model.KhachHang?.HoTen ?? "N/A")</span></p>
+                            <p><strong>Số điện thoại:</strong> <span>@(Model.KhachHang?.SoDienThoai ?? "N/A")</span></p>
+                            <p><strong>Email:</strong> <span>@(Model.KhachHang?.Email ?? "N/A")</span></p>
+                        </div>
+                    </div>
+
+                    <div class="detail-box" style="margin-top: 20px;">
+                        <h3>Chi tiết Món ăn</h3>
+
+                        <table class="order-details-table">
+                            <thead>
+                                <tr>
+                                    <th>Món ăn</th>
+                                    <th class="align-right">Giá</th>
+                                    <th style="text-align:center;">Số lượng</th>
+                                    <th class="align-right">Thành tiền</th>
+                                    <th style="width: 50px; text-align: center;">Xóa</th>
+                                </tr>
+                            </thead>
+                            <tbody id="summaryBodyItems">
+                            </tbody>
+                        </table>
+
+                        <div class="add-item-row" id="openAddMonAnModal">
+                            + Thêm món
+                        </div>
+
+                        <div class="summary-total" style="border-top: 1px solid #444; padding-top: 15px;">
+                            <span>Tổng cộng (Dự kiến):</span>
+                            <span class="total-amount" id="summaryTotal">@hoaDon?.TongTien.ToString("n0")đ</span>
+                        </div>
+                    </div>
+                </fieldset>
+
+                <div class="button-group" style="margin-top: 20px; display: flex; justify-content: space-between; align-items: center;">
+                    <a asp-action="History" asp-controller="Account" class="back-link" style="color: #c59d5f;">
+                        ← Quay lại Lịch sử
+                    </a>
+                    <div>
+                        @if (canEdit)
+                        {
+                            <button type="button" class="btn-submit" id="btnEdit" style="background-color: var(--primary-color, #ffd700); color: #000;">Chỉnh sửa đơn</button>
+                            <button type="submit" class="btn-submit" id="btnSave" style="display:none;">Lưu thay đổi</button>
+                            <button type="button" class="btn-reset" id="btnCancel" style="display:none;">Hủy</button>
+                        }
+                    </div>
+                </div>
+            </div>
+        </form>
+    </div>
+</div>
+
+<div class="modal" id="tableMapModal">
+    <div class="modal-content table-modal-content">
+        <button class="close-btn" id="closeTableMapModal">&times;</button>
+        <div class="modal-header">
+            <h2>Sơ đồ Nhà hàng</h2>
+            <p>Chọn vị trí bàn phù hợp với sở thích của bạn.</p>
+        </div>
+
+        <div class="restaurant-floor-plan">
+            <div class="area-entrance"></div>
+            <div class="area-window">🪟 Cửa sổ kính (View đường phố)</div>
+
+            <div class="table-map-grid">
+                @foreach (var ban in danhSachBan)
+                {
+                    string trangThaiClass = ban.TrangThai.ToString() == "0" ? "trống" : "da-dat";
+                    bool isAvailable = (ban.TrangThai == 0);
+
+                    <div class="table-card @trangThaiClass"
+                         data-id="@ban.BanPhongId"
+                         data-name="@ban.TenBanPhong"
+                         data-available="@isAvailable.ToString().ToLower()"
+                         title="@ban.TenBanPhong (@ban.SucChua ghế)">
+                        <div class="table-card-icon">
+                            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">
+                                <path d="M4 18v3h3v-3h10v3h3v-6H4v3zm16-8h-2V7c0-1.1-.9-2-2-2H8c-1.1 0-2 .9-2 2v3H4v6h16v-6z" />
+                            </svg>
+                        </div>
+                        <div class="table-card-name">@ban.TenBanPhong</div>
+                        <div class="table-card-capacity">(@ban.SucChua người)</div>
+                    </div>
+                }
+            </div>
+            <div class="area-kitchen">👨‍🍳 Khu vực Bếp & Quầy Bar</div>
+        </div>
+
+        <div class="map-legend">
+            <div class="legend-item"><div class="legend-color available"></div><span>Trống</span></div>
+            <div class="legend-item"><div class="legend-color occupied"></div><span>Đã đặt/Bận</span></div>
+            <div class="legend-item"><div class="legend-color selected"></div><span>Đang chọn</span></div>
+        </div>
+    </div>
+</div>
+
+<div class="modal" id="addMonAnModal">
+    <div class="modal-content table-modal-content">
+        <button class="close-btn" id="closeAddMonAnModal">&times;</button>
+        <div class="modal-header">
+            <h2>Thực đơn</h2>
+            <p>Chọn món để thêm vào đơn hàng.</p>
+        </div>
+
+        <div class="menu-modal-layout">
+            <div class="menu-modal-sidebar">
+                <button class="category-btn active" data-category-id="all">Tất cả</button>
+                @foreach (var danhMuc in danhSachDanhMuc)
+                {
+                    <button class="category-btn" data-category-id="@danhMuc.DanhMucId">
+                        @danhMuc.TenDanhMuc
+                    </button>
+                }
+            </div>
+
+            <div class="monan-list-container" id="addMonAnList">
+                @foreach (var mon in danhSachMonAn)
+                {
+                    // === SỬA LOGIC ẢNH: Thêm thư mục con ===
+                    string folder = (mon.LoaiMon == "Combo") ? "Setmonan" : "Monan";
+                    string imagePath = $"~/anh/{folder}/{(mon.HinhAnhUrl ?? "placeholder.jpg")}";
+
+                    <div class="monan-item" data-monan-category-id="@mon.DanhMucId">
+                        <img class="monan-item-img"
+                             src="@Url.Content(imagePath)"
+                             alt="@mon.TenMon"
+                             onerror="this.src='/anh/placeholder.jpg';" />
+
+                        <div class="monan-item-info">
+                            <strong>@mon.TenMon</strong>
+                            <span>@mon.DonGia.ToString("n0")đ</span>
+                        </div>
+                        <button type="button" class="btn-add-mon"
+                                data-id="@mon.MonAnId"
+                                data-name="@mon.TenMon"
+                                data-price="@mon.DonGia">
+                            Chọn
+                        </button>
+                    </div>
+                }
+            </div>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+    <script>
+        var originalItemsData = @Html.Raw(Json.Serialize(itemsToShow));
+        var serverDatBanId = @Model.DatBanId;
+    </script>
+    <script src="~/js/history-detail.js" asp-append-version="true"></script>
+}
